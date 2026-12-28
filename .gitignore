@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.DS_Store
+
+# Generated checkpoints and individual training trajectories
+/artifacts/
+*.pt
+*.pth
+
+# Individual bootstrap replicates
+/results/bootstrap_comparison_summary.csv
+/results/bootstrap_comparison_summary_adamw.csv
