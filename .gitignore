@@ -12,3 +12,5 @@ __pycache__/
 # Individual bootstrap replicates
 /results/bootstrap_comparison_summary.csv
 /results/bootstrap_comparison_summary_adamw.csv
+/results/independent_rollout_seeds/bootstrap_comparison_summary.csv
+/results/independent_rollout_seeds/bootstrap_comparison_summary_adamw.csv

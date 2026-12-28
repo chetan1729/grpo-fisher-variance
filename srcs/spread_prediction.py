@@ -92,7 +92,7 @@ def predict_sgd_variance_before_grpo_training (target_correctness: int, seed: in
 
 
 def calculate_variance_post_grpo_training(target_correctness: float, seed: int, beta: float, learning_steps: float, variance_steps: int):
-    results_dir = Path("artifacts/correctness_post_grpo_training")
+    results_dir = Path("artifacts/independent_rollout_seeds/correctness_post_grpo_training")
     curves = []
 
     for rollout in range(64):
@@ -113,11 +113,11 @@ def compare (target_correctness: int, seed: int, beta: float, learning_rate: flo
     return variance_ratio
 
 def calculate_bootstrap_variance (target_correctness: int, beta: float, learning_rate: float, variance_steps, correctness_dp: Dict[Tuple[int, float, int, int], float]):
-    results_dir = Path("artifacts/correctness_post_grpo_training")
+    results_dir = Path("artifacts/independent_rollout_seeds/correctness_post_grpo_training")
     sampled_checkpoints = torch.randint(0, 16, (16, )).numpy()
-    sampled_rollouts = torch.randint(0, 64, (64,)).numpy()
     variance_ratios = []
     for seed in sampled_checkpoints:
+        sampled_rollouts = torch.randint(0, 64, (64,)).numpy()
         curves = []
         for rollout_seed in sampled_rollouts:
             if not (target_correctness, beta, seed, rollout_seed) in correctness_dp:
@@ -141,8 +141,8 @@ def main():
     parser.add_argument("--variance_steps", type=int, default=400)
 
     args = parser.parse_args()
-    output_dir = Path("results")
-    output_dir.mkdir(exist_ok=True)
+    output_dir = Path("results/independent_rollout_seeds")
+    output_dir.mkdir(parents=True, exist_ok=True)
 
     history = []
     for target_correctness in [30, 60, 90]:

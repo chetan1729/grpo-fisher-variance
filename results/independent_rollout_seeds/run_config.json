@@ -1,0 +1,69 @@
+{
+  "experiment": "independent-rollout-seed replication of shared-seed experiment",
+  "reference_source_commit": "531f9a2",
+  "reference_checkpoints": "artifacts/checkpoints",
+  "model": {
+    "transformer_blocks": 2,
+    "embedding_dim": 32,
+    "attention_heads": 4,
+    "parameters": 17440,
+    "training_dtype": "float32"
+  },
+  "initial_correctness_percent": [
+    30,
+    60,
+    90
+  ],
+  "fitted_references_per_level": 16,
+  "trajectories_per_reference": 64,
+  "kl_coefficients": [
+    0.025,
+    0.1,
+    0.4
+  ],
+  "updates": 400,
+  "record_every_updates": 25,
+  "group_size": 12,
+  "reward_distribution": "independent Uniform(0,1)",
+  "advantage_std_correction": 1,
+  "advantage_epsilon": 1e-08,
+  "sgd": {
+    "learning_rate": 0.01,
+    "momentum": 0.0,
+    "weight_decay": 0.0
+  },
+  "adamw": {
+    "learning_rate": 0.0001,
+    "betas": [
+      0.9,
+      0.999
+    ],
+    "epsilon": 1e-08,
+    "weight_decay": 0.0
+  },
+  "rollout_seed_rule": "base_seed[target_correctness] + 64 * reference_id + rollout_id",
+  "base_seeds": {
+    "30": 2000000,
+    "60": 1000000,
+    "90": 3000000
+  },
+  "seed_pairing": "independent across reference IDs and starting correctness levels, matched across KL and optimizer conditions",
+  "predictions": "existing endpoint forecasts recovered from original measured variance / original recorded ratio and frozen before replication; checkpoint SHA-256 verified",
+  "bootstrap": {
+    "replicates": 10000,
+    "random_seed": 20261228,
+    "resample": "references with replacement, independently resample rollouts for every selected reference occurrence",
+    "interval": "percentile 2.5% and 97.5%",
+    "denominator": "fixed frozen forecast"
+  },
+  "serial_batched_smoke_test": {
+    "max_correctness_difference": 1.7881393e-07,
+    "conditions": "all three correctness levels, both optimizers, KL 0.025, one same-seed trajectory per case"
+  },
+  "training_trajectories_per_optimizer": 9216,
+  "completed_trajectories": {
+    "sgd": 9216,
+    "adamw": 9216
+  },
+  "actual_training_runtime_seconds": 341.1
+}

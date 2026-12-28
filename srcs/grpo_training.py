@@ -14,7 +14,15 @@ def sequence_log_probs(logit):
     ref_log_probs = log_joint.flatten()
     return ref_log_probs
 
-def grpo_training(model: Model, inputs: torch.Tensor, ref_log_probs: torch.Tensor, optimizer: torch.optim, beta: float, rng: int, grpo_steps: int, target_correctness: int, checkpoint_seed: int, rollout_seed: int,):
+BASE_ROLLOUT_SEEDS = {30: 2_000_000, 60: 1_000_000, 90: 3_000_000}
+RUN_ROOT = Path("artifacts/independent_rollout_seeds")
+
+
+def rollout_rng_seed(target_correctness: int, checkpoint_seed: int, rollout_id: int):
+    return BASE_ROLLOUT_SEEDS[target_correctness] + checkpoint_seed * 64 + rollout_id
+
+
+def grpo_training(model: Model, inputs: torch.Tensor, ref_log_probs: torch.Tensor, optimizer: torch.optim, beta: float, rng: int, grpo_steps: int, ckpt_dir: Path, rollout_id: int):
     correct_ids = [1, 4, 7]
     history = [(0, ref_log_probs.exp()[correct_ids].sum().item())]
     for step in range(1, grpo_steps+1):
@@ -41,13 +49,12 @@ def grpo_training(model: Model, inputs: torch.Tensor, ref_log_probs: torch.Tenso
                 correctness = sequence_log_probs(model(inputs)).exp()[correct_ids].sum().item()
             history.append((step, correctness)) 
     
-    ckpt_dir = Path(f"artifacts/checkpoints_post_grpo_training_adamw/x{target_correctness}_seed{checkpoint_seed:02d}_beta{beta}/")
     ckpt_dir.mkdir(parents=True, exist_ok=True)
-    torch.save(model.state_dict(), ckpt_dir/f"rollout_{rollout_seed:02d}.pt")
+    torch.save(model.state_dict(), ckpt_dir/f"rollout_{rollout_id:02d}.pt")
     return history
 
 
-def train(learning_rate: float, beta:float, grpo_steps: int, ckpt_path: Path, target_correctness: int, checkpoint_seed: int, rollout_seed: int):
+def train(learning_rate: float, beta:float, grpo_steps: int, ckpt_path: Path, target_correctness: int, checkpoint_seed: int, rollout_id: int, optimizer_name: str):
     model = Model(Config())
     model.load_state_dict(
                 torch.load (
@@ -62,42 +69,54 @@ def train(learning_rate: float, beta:float, grpo_steps: int, ckpt_path: Path, ta
     with torch.no_grad():
         ref_log_probs = sequence_log_probs(model(inputs))
     
-    optimizer = torch.optim.AdamW(
-        model.parameters(),
-        lr=learning_rate,
-        betas=(0.9, 0.999),
-        eps=1e-8,
-        weight_decay=0.0
-    )
-    rng = torch.Generator().manual_seed(rollout_seed)
+    if optimizer_name == "sgd":
+        optimizer = torch.optim.SGD(model.parameters(), lr=learning_rate)
+    else:
+        optimizer = torch.optim.AdamW(
+            model.parameters(), lr=learning_rate,
+            betas=(0.9, 0.999), eps=1e-8, weight_decay=0.0,
+        )
 
-    history = grpo_training(model, inputs, ref_log_probs, optimizer, beta, rng, grpo_steps, target_correctness, checkpoint_seed, rollout_seed, )
-    results_dir = Path(f"artifacts/correctness_post_grpo_training_adamw")
+    rng_seed = rollout_rng_seed(target_correctness, checkpoint_seed, rollout_id)
+    rng = torch.Generator().manual_seed(rng_seed)
+    suffix = "_adamw" if optimizer_name == "adamw" else ""
+    ckpt_dir = RUN_ROOT / f"checkpoints_post_grpo_training{suffix}" / (
+        f"x{target_correctness}_seed{checkpoint_seed:02d}_beta{beta}"
+    )
+    history = grpo_training(
+        model, inputs, ref_log_probs, optimizer, beta, rng, grpo_steps,
+        ckpt_dir, rollout_id,
+    )
+    results_dir = RUN_ROOT / f"correctness_post_grpo_training{suffix}"
     results_dir.mkdir(parents=True, exist_ok=True)
     df = pd.DataFrame(history, columns=["step", "correctness"])
-    csv_path = results_dir / (f"x{target_correctness}_seed{checkpoint_seed:02d}_beta{beta}_rollout{rollout_seed:02d}.csv")
+    df["rng_seed"] = rng_seed
+    csv_path = results_dir / (f"x{target_correctness}_seed{checkpoint_seed:02d}_beta{beta}_rollout{rollout_id:02d}.csv")
     df.to_csv(csv_path, index=False)
 
 def main():
     parser = argparse.ArgumentParser(description="GRPO Training Parser")
-    parser.add_argument("--learning_rate", type=float, default=0.0001)
+    parser.add_argument("--optimizer", choices=["sgd", "adamw"], default="adamw")
+    parser.add_argument("--learning_rate", type=float, default=None)
     parser.add_argument("--grpo_steps", type=int, default=400)
     args = parser.parse_args()
+    learning_rate = args.learning_rate
+    if learning_rate is None:
+        learning_rate = 0.01 if args.optimizer == "sgd" else 0.0001
 
     for correctness in [30, 60, 90]:
-    #for correctness in [90]:
         for beta in [0.025, 0.1, 0.4]:
-        #for beta in [0.1]:
             for seed in range(16):
-                for rollout_seed in range(64):
+                for rollout_id in range(64):
                     train(
-                        args.learning_rate, 
+                        learning_rate,
                         beta, 
                         args.grpo_steps, 
                         f"artifacts/checkpoints/x{correctness}_seed{seed:02d}.pt",
                         correctness,
                         seed,
-                        rollout_seed,
+                        rollout_id,
+                        args.optimizer,
                     )
 
 if __name__=="__main__":
