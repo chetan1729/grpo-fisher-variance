@@ -35,6 +35,8 @@ grpo-fisher-variance/
 │   ├── grpo_training.py
 │   ├── grpo_training_batched.py
 │   ├── compare_frozen_forecasts.py
+│   ├── rebuild_forecast_curves.py
+│   ├── plot_independent_results.py
 │   ├── spread_prediction.py
 │   ├── spread_prediction_adamw.py
 │   └── analysis.py
@@ -78,6 +80,37 @@ Each new trajectory CSV records its RNG seed. Raw correctness histories and
 final checkpoint weights are saved locally under
 artifacts/independent_rollout_seeds/ and ignored by Git.
 
+### Correctness spread across training
+
+The following figures compare the checkpoint-0 predicted correctness SD with
+the measured SD at every recorded update from 0 to 400. Within each setting,
+SD is the square root of the mean within-reference variance, expressed in
+percentage points. Shaded areas show pointwise 95% percentile bootstrap
+intervals from 10,000 replicates. References and complete measured trajectories
+are resampled; the prediction intervals resample references conditional on
+their frozen forecasts.
+
+**SGD (learning rate 0.01)**
+
+![SGD correctness spread with pointwise 95% bootstrap intervals](results/independent_rollout_seeds/figures/sgd_correctness_sd.png)
+
+**AdamW (learning rate 0.0001, betas 0.9 and 0.999, weight decay 0)**
+
+![AdamW correctness spread with pointwise 95% bootstrap intervals](results/independent_rollout_seeds/figures/adamw_correctness_sd.png)
+
+At update 400, eight of nine SGD configurations and all nine AdamW configurations
+have 95% bootstrap intervals containing a variance ratio of 1. The SGD
+setting with 90% starting correctness and KL 0.025 remains an exception
+(mean ratio 1.836, 95% interval [1.370, 2.374]).
+
+The plotted curves and their confidence limits are stored in
+[correctness_sd_curves.csv](results/independent_rollout_seeds/correctness_sd_curves.csv),
+and the full per-reference predicted variance curves are stored in
+[forecast_variances_by_reference.csv](results/independent_rollout_seeds/forecast_variances_by_reference.csv).
+The AdamW curves were reconstructed with the same 2,048 simulated trajectories
+and checkpoint-0 sampling streams, then checked against the original frozen
+endpoint variances. The endpoint values retain the original forecasts.
+
 ## Usage
 
 Run from the repository root after installing the dependencies.
@@ -97,6 +130,11 @@ python srcs/grpo_training_batched.py --optimizer both
 
 # Analyze measured correctness variance against the frozen forecasts
 python srcs/compare_frozen_forecasts.py summarize
+
+# Recreate the figures from the tracked per-reference forecasts and local histories
+python srcs/plot_independent_results.py \
+    --forecasts results/independent_rollout_seeds/forecast_variances_by_reference.csv \
+    --output results/independent_rollout_seeds
 ```
 
 The batched training uses the same loss, sampling operations, optimizer
@@ -132,7 +170,8 @@ python srcs/spread_prediction_adamw.py --learning_rate 0.0001 --variance_steps 4
 ```
 
 These scripts run the covariance recurrence and the AdamW simulation,
-respectively. The original shared-seed results can still be plotted with
+respectively. The 17-point forecast table can also be regenerated on a Mac with
+Metal using `python srcs/rebuild_forecast_curves.py`. The original shared-seed results can still be plotted with
 analysis.py. The local approximations study correctness variance under
 random rewards.
 
